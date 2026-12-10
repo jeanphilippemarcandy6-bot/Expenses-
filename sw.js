@@ -1,58 +1,98 @@
-const CACHE_NAME = 'expenses-tracker-v5';
 
-const ASSETS = [
+const CACHE_NAME = 'expenses-tracker-v6';
+
+const REQUIRED_ASSETS = [
   './',
-  './index.html',
+  './index.html'
+];
+
+const OPTIONAL_ASSETS = [
   './icon.jpg',
   './icon.png'
 ];
 
-self.addEventListener('install', (event) => {
+// Installation du Service Worker
+self.addEventListener('install', event => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS))
+    (async () => {
+      const cache = await caches.open(CACHE_NAME);
+
+      await cache.addAll(REQUIRED_ASSETS);
+
+      // Les icônes sont facultatives
+      for (const asset of OPTIONAL_ASSETS) {
+        try {
+          await cache.add(asset);
+        } catch (error) {
+          console.log('Icône non trouvée :', asset);
+        }
+      }
+
+      await self.skipWaiting();
+    })()
   );
-  self.skipWaiting();
 });
 
-self.addEventListener('activate', (event) => {
+// Activation et suppression des anciens caches
+self.addEventListener('activate', event => {
   event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(
-        keys
-          .filter((key) => key !== CACHE_NAME)
-          .map((key) => caches.delete(key))
-      )
-    )
+    (async () => {
+      const cacheNames = await caches.keys();
+
+      await Promise.all(
+        cacheNames
+          .filter(name =>
+            name.startsWith('expenses-tracker-') &&
+            name !== CACHE_NAME
+          )
+          .map(name => caches.delete(name))
+      );
+
+      await self.clients.claim();
+    })()
   );
-  self.clients.claim();
 });
 
-self.addEventListener('fetch', (event) => {
-  if (event.request.method !== 'GET') return;
+// Gestion des requêtes
+self.addEventListener('fetch', event => {
+  const request = event.request;
+
+  if (request.method !== 'GET') return;
 
   event.respondWith(
-    caches.match(event.request).then((cachedResponse) => {
-      if (cachedResponse) return cachedResponse;
+    (async () => {
+      try {
+        const cachedResponse = await caches.match(request);
 
-      return fetch(event.request)
-        .then((networkResponse) => {
-          if (
-            !networkResponse ||
-            networkResponse.status !== 200 ||
-            networkResponse.type !== 'basic'
-          ) {
-            return networkResponse;
+        if (cachedResponse) {
+          return cachedResponse;
+        }
+
+        const networkResponse = await fetch(request);
+
+        if (networkResponse && networkResponse.ok) {
+          const cache = await caches.open(CACHE_NAME);
+          cache.put(request, networkResponse.clone());
+        }
+
+        return networkResponse;
+
+      } catch (error) {
+        // En cas de panne réseau, afficher la page principale
+        if (request.mode === 'navigate') {
+          const cache = await caches.open(CACHE_NAME);
+          const fallback = await cache.match('./index.html');
+
+          if (fallback) return fallback;
+        }
+
+        return new Response('Vous êtes hors ligne.', {
+          status: 503,
+          headers: {
+            'Content-Type': 'text/plain; charset=utf-8'
           }
-
-          const responseToCache = networkResponse.clone();
-
-          caches.open(CACHE_NAME).then((cache) => {
-            cache.put(event.request, responseToCache);
-          });
-
-          return networkResponse;
-        })
-        .catch(() => caches.match('./index.html'));
-    })
+        });
+      }
+    })()
   );
 });
