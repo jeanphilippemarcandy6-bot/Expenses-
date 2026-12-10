@@ -1,4 +1,3 @@
-
 const CACHE_NAME = 'expenses-tracker-v5';
 
 const ASSETS = [
@@ -33,9 +32,7 @@ self.addEventListener('fetch', (event) => {
 
   event.respondWith(
     caches.match(event.request).then((cachedResponse) => {
-      if (cachedResponse) {
-        return cachedResponse;
-      }
+      if (cachedResponse) return cachedResponse;
 
       return fetch(event.request)
         .then((networkResponse) => {
@@ -48,6 +45,7 @@ self.addEventListener('fetch', (event) => {
           }
 
           const responseToCache = networkResponse.clone();
+
           caches.open(CACHE_NAME).then((cache) => {
             cache.put(event.request, responseToCache);
           });
