@@ -2327,6 +2327,90 @@
             navigator.serviceWorker.register('./sw.js').catch(() => {});
         });
     }
+<script>
+(function () {
+  function ensureBackupUI() {
+    const actions = document.querySelector('header .header-actions') || document.querySelector('header');
+    if (!actions) return;
+
+    if (!document.getElementById('btnJsonSave')) {
+      const saveBtn = document.createElement('button');
+      saveBtn.id = 'btnJsonSave';
+      saveBtn.type = 'button';
+      saveBtn.className = 'icon-action-btn';
+      saveBtn.title = 'Sauvegarder (JSON)';
+      saveBtn.ariaLabel = 'Sauvegarder (JSON)';
+      saveBtn.style.cssText = 'width:auto;padding:0 10px;gap:5px;font-size:12px;font-weight:700;';
+      saveBtn.innerHTML = '<span>JSON</span>';
+      saveBtn.onclick = function () {
+        const raw =
+          localStorage.getItem('le_mie_finanze_htg_it_v1') ||
+          localStorage.getItem('mes_finances_htg_v1') ||
+          localStorage.getItem('mes_comptes_data_v2') ||
+          '[]';
+        const data = typeof transactions !== 'undefined' ? transactions : JSON.parse(raw);
+        const blob = new Blob(
+          [JSON.stringify({ app: 'mes-finances-htg', exportedAt: new Date().toISOString(), transactions: data }, null, 2)],
+          { type: 'application/json;charset=utf-8;' }
+        );
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'sauvegarde-finances-' + new Date().toISOString().slice(0, 10) + '.json';
+        a.click();
+        URL.revokeObjectURL(url);
+        if (typeof showToast === 'function') showToast('Sauvegarde JSON téléchargée');
+      };
+      actions.prepend(saveBtn);
+    }
+
+    if (!document.getElementById('btnJsonRestore')) {
+      const fileInput = document.createElement('input');
+      fileInput.type = 'file';
+      fileInput.id = 'jsonRestoreInput';
+      fileInput.accept = '.json,application/json';
+      fileInput.style.display = 'none';
+      fileInput.onchange = function (e) {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = function (ev) {
+          try {
+            const parsed = JSON.parse(ev.target.result);
+            const list = Array.isArray(parsed) ? parsed : parsed.transactions;
+            if (!Array.isArray(list)) return alert('Fichier JSON invalide');
+            localStorage.setItem('le_mie_finanze_htg_it_v1', JSON.stringify(list));
+            location.reload();
+          } catch (err) {
+            alert('Erreur de lecture du fichier JSON');
+          }
+        };
+        reader.readAsText(file, 'utf-8');
+      };
+
+      const restoreBtn = document.createElement('button');
+      restoreBtn.id = 'btnJsonRestore';
+      restoreBtn.type = 'button';
+      restoreBtn.className = 'icon-action-btn';
+      restoreBtn.title = 'Restaurer (JSON)';
+      restoreBtn.ariaLabel = 'Restaurer (JSON)';
+      restoreBtn.style.cssText = 'width:auto;padding:0 10px;gap:5px;font-size:12px;font-weight:700;';
+      restoreBtn.innerHTML = '<span>Importer</span>';
+      restoreBtn.onclick = function () { fileInput.click(); };
+
+      actions.prepend(restoreBtn);
+      actions.prepend(fileInput);
+    }
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', ensureBackupUI);
+  } else {
+    ensureBackupUI();
+  }
+})();
+</script>
+    
 </script>
 </body>
 </html>
